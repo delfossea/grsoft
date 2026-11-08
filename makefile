@@ -15,7 +15,7 @@ grsoft.tab.c: grsoft.y
 
 soft: soft.l soft.y readline_wrapper.c
 	flex soft.l
-	bison soft.y
+	bison -v soft.y
 	gcc $(CFLAGS) -o $@ soft.tab.c readline_wrapper.c -lm -lreadline
 
 grsoft: grsoft.tab.c yy.lex.c
@@ -24,10 +24,10 @@ grsoft: grsoft.tab.c yy.lex.c
 grsoft.exe: grsoft.tab.c lex.yy.c
 	i686-w64-mingw32-gcc $(CFLAGS) -I/usr/local/cross-tools/include -o $@ grsoft.tab.c -L/usr/local/cross-tools/lib -lmingw32 -lSDL2main -lSDL2 -lm
 
-soft.exe: soft.l soft.y
+soft.exe: soft.l soft.y readline_wrapper.c
 	flex soft.l
 	bison soft.y
-	x86_64-w64-mingw32-gcc -g -o $@ soft.tab.c -lm
+	x86_64-w64-mingw32-gcc $(CFLAGS) -DWIN32 -o $@ soft.tab.c readline_wrapper.c -lm
 
 clean:
 	rm -f soft calc lex.yy.c soft.tab.c grsoft.tab.c calendar2ics.tab.c calendar2ics grsoft.exe soft.exe
@@ -37,8 +37,10 @@ install: grsoft soft soft.1
 	sudo install -b soft /usr/local/bin
 	sudo install -b soft.1 /usr/local/man/man1
 
-dist: grsoft grsoft.tab.c lex.yy.c
-	cp $+ ../grsoft
+dist: soft soft.1
+	install -b soft.1 deb/soft/usr/local/man/man1
+	install -b soft deb/soft/usr/local/bin
+	cd deb; dpkg-deb --build soft
 
 test: soft grsoft
 	python run_tests.py

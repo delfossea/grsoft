@@ -123,6 +123,8 @@ int peek_func(int addr) {
 char aux[65536];
 char aux1[1024];
 char aux2[1024];
+char aux3[1024];
+char aux4[1024];
 int im=1;
 int l=0;
 int notdef=1;
@@ -197,6 +199,116 @@ char* mid_str(const char* s, int start, int n) {
     return buf;
 }
 
+void flood_fill(int start_x, int start_y, int new_col) {
+    if (start_x < 0 || start_x >= 80 || start_y < 0 || start_y >= 48) return;
+    int target_col = p[start_y][start_x];
+    if (target_col == new_col) return;
+
+    int stack_x[40 * 48];
+    int stack_y[40 * 48];
+    int sp = 0;
+
+    stack_x[sp] = start_x;
+    stack_y[sp] = start_y;
+    sp++;
+
+    while (sp > 0) {
+        sp--;
+        int x = stack_x[sp];
+        int y = stack_y[sp];
+
+        if (x < 0 || x >= 80 || y < 0 || y >= 48) continue;
+        if (p[y][x] != target_col) continue;
+
+        p[y][x] = new_col;
+        int _x = x;
+        int _y = y;
+        int _col = new_col;
+        if (_y % 2) {
+            int bcolor = p[_y+1][_x];
+#ifdef WIN32
+            printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,_col,27,(_y+1)/2,_x,223);
+#else
+            printf("%c[4%dm%c[3%dm%c[%d;%dH\u2580",27,bcolor,27,_col,27,(_y+1)/2,_x);
+#endif
+        } else {
+            int bcolor = p[_y-1][_x];
+#ifdef WIN32
+            printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,_col,27,(_y+1)/2,_x,220);
+#else
+            printf("%c[4%dm%c[3%dm%c[%d;%dH\u2584",27,bcolor,27,_col,27,(_y+1)/2,_x);
+#endif
+        }
+
+        if (sp + 4 < 40 * 48) {
+            stack_x[sp] = x + 1; stack_y[sp] = y; sp++;
+            stack_x[sp] = x - 1; stack_y[sp] = y; sp++;
+            stack_x[sp] = x;     stack_y[sp] = y + 1; sp++;
+            stack_x[sp] = x;     stack_y[sp] = y - 1; sp++;
+        }
+    }
+}
+void plot_circle_points(int xc, int yc, int px, int py, int col) {
+    int pts[8][2] = {
+        {xc + px, yc + py}, {xc - px, yc + py},
+        {xc + px, yc - py}, {xc - px, yc - py},
+        {xc + py, yc + px}, {xc - py, yc + px},
+        {xc + py, yc - px}, {xc - py, yc - px}
+    };
+    for (int i = 0; i < 8; i++) {
+        int _x = pts[i][0];
+        int _y = pts[i][1];
+        if (_x >= 0 && _x < 80 && _y >= 0 && _y < 48) {
+            p[_y][_x] = col;
+            if (_y % 2) {
+                int bcolor = p[_y+1][_x];
+#ifdef WIN32
+                printf("%c[4%dm%c[3%dm%c[%d;%dH%c", 27, bcolor, 27, col, 27, (_y+1)/2, _x, 223);
+#else
+                printf("%c[4%dm%c[3%dm%c[%d;%dH\u2580", 27, bcolor, 27, col, 27, (_y+1)/2, _x);
+#endif
+            } else {
+                int bcolor = p[_y-1][_x];
+#ifdef WIN32
+                printf("%c[4%dm%c[3%dm%c[%d;%dH%c", 27, bcolor, 27, col, 27, (_y+1)/2, _x, 220);
+#else
+                printf("%c[4%dm%c[3%dm%c[%d;%dH\u2584", 27, bcolor, 27, col, 27, (_y+1)/2, _x);
+#endif
+            }
+        }
+    }
+}
+
+void draw_circle(int cx, int cy, int r, int color_in, int color_out) {
+    if (r < 0) return;
+    int x = 0;
+    int y = r;
+    int d = 3 - 2 * r;
+    plot_circle_points(cx, cy, x, y, color_out);
+    while (y >= x) {
+        x++;
+        if (d > 0) {
+            y--;
+            d = d + 4 * (x - y) + 10;
+        } else {
+            d = d + 4 * x + 6;
+        }
+        plot_circle_points(cx, cy, x, y, color_out);
+    }
+    if (color_in >= 0) {
+        flood_fill(cx, cy, color_in);
+    }
+}
+
+
+
+
+
+
+
+
+
+
 float for_start_val = 0;
 float for_limit_val = 0;
 float for_step_val = 1;
@@ -236,6 +348,10 @@ struct loop_info {
 struct loop_info im_loop_stack[32];
 int im_loop_sp = 0;
 %}
+%token MIXTE
+%token CIRCLE
+%token FILL
+%token SCRN
 %token DEL
 %token CREATE
 %token PR
@@ -638,9 +754,9 @@ if (strcmp(chars,""))
 	else strcat (lines[l],"printf(\"%c[2J\",27)");   }
 	 | TEXT { if (im) { fprintf(stderr,"Already in text mode\n"); } }
 	 | GR { if (im) {
-		printf("%c[40m,%c[2J",27,27);
+		printf("%c[40m%c[2J",27,27);
 	} else {
-		strcat(lines[l],"printf(\"%c[2J\",27);");
+		strcat(lines[l],"printf(\"%c[40m%c[2J\",27,27);");
 	}}
 	 | HGR { if (im) {
 		fprintf(stderr,"NO GRAPHICS ERROR USE GRSOFT!\n");
@@ -904,17 +1020,29 @@ if (strcmp(chars,""))
 	     if (im) {
 		if ( (int)$6 % 2) {
 		 bcolor=p[(int)$6+1][(int)$3];
+#ifdef WIN32
+	         printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3,223);
+#else
 	         printf("%c[4%dm%c[3%dm%c[%d;%dH\u2580",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3);
+#endif
                } else {
 		 bcolor=p[(int)$6-1][(int)$3];
+#ifdef WIN32
+	         printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3,220);
+#else
 	         printf("%c[4%dm%c[3%dm%c[%d;%dH\u2584",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3);
+#endif
 		}
 		p[(int)$6][(int)$3]=color;
 	     } else {
 	         char y_code[512];
 	         strcpy(y_code, lines[l] + plot_len);
 	         lines[l][plot_len] = '\0';
+#ifdef WIN32
+	         sprintf(lines[l] + plot_len, "{int _x=(int)(%s); int _y=(int)(%s); int _col=(int)COLOR; if(_y %% 2){ bcolor=p[_y+1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\",27,bcolor,27,_col,27,(_y+1)/2,_x,223); } else { bcolor=p[_y-1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\",27,bcolor,27,_col,27,(_y+1)/2,_x,220); } p[_y][_x]=_col;}", aux1, y_code);
+#else
 	         sprintf(lines[l] + plot_len, "{int _x=(int)(%s); int _y=(int)(%s); int _col=(int)COLOR; if(_y %% 2){ bcolor=p[_y+1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2580\",27,bcolor,27,_col,27,(_y+1)/2,_x); } else { bcolor=p[_y-1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2584\",27,bcolor,27,_col,27,(_y+1)/2,_x); } p[_y][_x]=_col;}", aux1, y_code);
+#endif
 	     }
 	 }
 	 | HPLOT { fprintf(stderr,"USE GRSOFT\n"); }  expr COMMA expr
@@ -1183,7 +1311,116 @@ if (strcmp(chars,""))
 	     output_file = stdout;
 	     input_file = stdin;
 	 } }
+	| AMPER ext_inst
 	 ;
+
+ext_inst: GR
+	{ if (im) {
+                printf("%c[40m%c[2J",27,27);
+        } else {
+                strcat(lines[l],"printf(\"%c[40m%c[2J\",27,27);");
+        }} 
+	| MIXTE
+        | PLOT {
+             if (!im) {
+                 plot_len = strlen(lines[l]);
+             }
+         } expr {
+             if (!im) {
+                 strcpy(aux1, lines[l] + plot_len);
+                 lines[l][plot_len] = '\0';
+             }
+         } COMMA expr {
+             if (im) {
+                if ( (int)$6 % 2) {
+                 bcolor=p[(int)$6+1][(int)$3];
+#ifdef WIN32
+                 printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3,223);
+#else
+                 printf("%c[4%dm%c[3%dm%c[%d;%dH\u2580",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3);
+#endif
+               } else {
+                 bcolor=p[(int)$6-1][(int)$3];
+#ifdef WIN32
+                 printf("%c[4%dm%c[3%dm%c[%d;%dH%c",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3,220);
+#else
+                 printf("%c[4%dm%c[3%dm%c[%d;%dH\u2584",27,bcolor,27,color,27,(int)(($6+1)/2),(int)$3);
+#endif
+                }
+                p[(int)$6][(int)$3]=color;
+             } else {
+                 char y_code[512];
+                 strcpy(y_code, lines[l] + plot_len);
+                 lines[l][plot_len] = '\0';
+#ifdef WIN32
+                 sprintf(lines[l] + plot_len, "{int _x=(int)(%s); int _y=(int)(%s); int _col=(int)COLOR; if(_y %% 2){ bcolor=p[_y+1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\",27,bcolor,27,_col,27,(_y+1)/2,_x,223); } else { bcolor=p[_y-1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\",27,bcolor,27,_col,27,(_y+1)/2,_x,220); } p[_y][_x]=_col;}", aux1, y_code);
+#else
+                 sprintf(lines[l] + plot_len, "{int _x=(int)(%s); int _y=(int)(%s); int _col=(int)COLOR; if(_y %% 2){ bcolor=p[_y+1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2580\",27,bcolor,27,_col,27,(_y+1)/2,_x); } else { bcolor=p[_y-1][_x]; printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2584\",27,bcolor,27,_col,27,(_y+1)/2,_x); } p[_y][_x]=_col;}", aux1, y_code);
+#endif
+             }
+         }
+
+	| SCRN PO { if (!im) strcat(lines[l],"(float)p[(int)"); } expr COMMA { if (!im) strcat(lines[l],"][(int)"); } expr PF { if (im) { $$= (float)p[(int)$7][(int)$4]; } else { strcat(lines[l],"]"); } }
+	| FILL {
+	     if (!im) {
+	         plot_len = strlen(lines[l]);
+	     }
+	 } expr {
+	     if (!im) {
+	         strcpy(aux1, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (!im) {
+	         strcpy(aux2, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (im) {
+	         flood_fill((int)$3, (int)$6, (int)$9);
+	     } else {
+	         char y_code[512];
+	         strcpy(y_code, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	         sprintf(lines[l] + plot_len, "flood_fill((int)(%s), (int)(%s), (int)(%s));", aux1, aux2, y_code);
+	     }
+	 }
+	| CIRCLE {
+	     if (!im) {
+	         plot_len = strlen(lines[l]);
+	     }
+	 } expr {
+	     if (!im) {
+	         strcpy(aux1, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (!im) {
+	         strcpy(aux2, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (!im) {
+	         strcpy(aux3, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (!im) {
+	         strcpy(aux4, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	     }
+	 } COMMA expr {
+	     if (im) {
+	         draw_circle((int)$3, (int)$6, (int)$9, (int)$12, (int)$15);
+	     } else {
+	         char y_code[512];
+	         strcpy(y_code, lines[l] + plot_len);
+	         lines[l][plot_len] = '\0';
+	         sprintf(lines[l] + plot_len, "draw_circle((int)(%s), (int)(%s), (int)(%s), (int)(%s), (int)(%s));", aux1, aux2, aux3, aux4, y_code);
+	     }
+	 }
+	| IDENTIFIER EQUAL expr
+	;
 
 	opt_index:
 		| PO expr PF
@@ -1427,6 +1664,7 @@ if (strcmp(chars,""))
 	#endif
 	} $$ = (unsigned char)mem[addr]; if (addr == 49152) { mem[49152] &= ~0x80; } } else { strcat(lines[l], ")"); } }
 	 | LEN PO { if (!im) strcat(lines[l],"strlen("); } sarg PF { if (im) $$=strlen(string); else strcat(lines[l],")"); }
+	 | SCRN PO { if (!im) strcat(lines[l],"(float)p[(int)"); } expr COMMA { if (!im) strcat(lines[l],"][(int)"); } expr PF { if (im) { $$= (float)p[(int)$7][(int)$4]; } else { strcat(lines[l],"]"); } }
 	;
 
 	filename: IDENTIFIER { if (im) strcpy(a,identifier); else strcat(lines[l],identifier); }
@@ -1448,7 +1686,7 @@ if (strcmp(chars,""))
 		yyparse();
 	}
 
-	char rcsrev[]="$Revision: 1.68 $";
+	char rcsrev[]="$Revision: 1.72 $";
 	struct var *r2;
 
 	int main(int argc,char * argv[]) {
@@ -1472,11 +1710,13 @@ if (strcmp(chars,""))
 	}
 	if (!yyin) yyin = stdin;
 
+#ifndef WIN32
         struct winsize w;
         ioctl(0,TIOCGWINSZ,&w);
 
         int lines=w.ws_row;
         int cols=w.ws_col;
+#endif
 
 	if (!output_file) output_file = stdout;
 	if (!input_file) input_file = stdin;
@@ -1533,7 +1773,6 @@ if (strcmp(chars,""))
 	    r2->values[0]=1;
 	    r2->next=NULL;
 	    strcpy(r2->name,"VERSION");
-	    srand48(12345);
 
 	    yy_scan_string(file_buffer);
 	    yyparse();
@@ -1689,6 +1928,102 @@ if (strcmp(chars,""))
 		fprintf(fp,"}\n");
 
 		fprintf(fp,"jmp_buf stack[100]; int sp=0;\n");
+		fprintf(fp,"int p[512][512] = {0};\n");
+		fprintf(fp,"int bcolor = 0;\n");
+
+		fprintf(fp,"void flood_fill(int start_x, int start_y, int new_col) {\n");
+		fprintf(fp,"    if (start_x < 0 || start_x >= 80 || start_y < 0 || start_y >= 48) return;\n");
+		fprintf(fp,"    int target_col = p[start_y][start_x];\n");
+		fprintf(fp,"    if (target_col == new_col) return;\n");
+		fprintf(fp,"    int stack_x[80 * 48];\n");
+		fprintf(fp,"    int stack_y[80 * 48];\n");
+		fprintf(fp,"    int sp = 0;\n");
+		fprintf(fp,"    stack_x[sp] = start_x; stack_y[sp] = start_y; sp++;\n");
+		fprintf(fp,"    while (sp > 0) {\n");
+		fprintf(fp,"        sp--;\n");
+		fprintf(fp,"        int x = stack_x[sp];\n");
+		fprintf(fp,"        int y = stack_y[sp];\n");
+		fprintf(fp,"        if (x < 0 || x >= 80 || y < 0 || y >= 48) continue;\n");
+		fprintf(fp,"        if (p[y][x] != target_col) continue;\n");
+		fprintf(fp,"        p[y][x] = new_col;\n");
+		fprintf(fp,"        int _x = x;\n");
+		fprintf(fp,"        int _y = y;\n");
+		fprintf(fp,"        int _col = new_col;\n");
+		fprintf(fp,"        if (_y %% 2) {\n");
+		fprintf(fp,"            int bcolor = p[_y+1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"            printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 223);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"            printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2580\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"        } else {\n");
+		fprintf(fp,"            int bcolor = p[_y-1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"            printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 220);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"            printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2584\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"        }\n");
+		fprintf(fp,"        if (sp + 4 < 80 * 48) {\n");
+		fprintf(fp,"            stack_x[sp] = x + 1; stack_y[sp] = y; sp++;\n");
+		fprintf(fp,"            stack_x[sp] = x - 1; stack_y[sp] = y; sp++;\n");
+		fprintf(fp,"            stack_x[sp] = x;     stack_y[sp] = y + 1; sp++;\n");
+		fprintf(fp,"            stack_x[sp] = x;     stack_y[sp] = y - 1; sp++;\n");
+		fprintf(fp,"        }\n");
+		fprintf(fp,"    }\n");
+		fprintf(fp,"}\n");
+		fprintf(fp,"void plot_circle_points(int xc, int yc, int px, int py, int col) {\n");
+		fprintf(fp,"    int pts[8][2] = {\n");
+		fprintf(fp,"        {xc + px, yc + py}, {xc - px, yc + py},\n");
+		fprintf(fp,"        {xc + px, yc - py}, {xc - px, yc - py},\n");
+		fprintf(fp,"        {xc + py, yc + px}, {xc - py, yc + px},\n");
+		fprintf(fp,"        {xc + py, yc - px}, {xc - py, yc - px}\n");
+		fprintf(fp,"    };\n");
+		fprintf(fp,"    for (int i = 0; i < 8; i++) {\n");
+		fprintf(fp,"        int _x = pts[i][0];\n");
+		fprintf(fp,"        int _y = pts[i][1];\n");
+		fprintf(fp,"        if (_x >= 0 && _x < 80 && _y >= 0 && _y < 48) {\n");
+		fprintf(fp,"            p[_y][_x] = col;\n");
+		fprintf(fp,"            if (_y %% 2) {\n");
+		fprintf(fp,"                int bcolor = p[_y+1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"                printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, col, 27, (_y+1)/2, _x, 223);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"                printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2580\", 27, bcolor, 27, col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"            } else {\n");
+		fprintf(fp,"                int bcolor = p[_y-1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"                printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, col, 27, (_y+1)/2, _x, 220);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"                printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2584\", 27, bcolor, 27, col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"            }\n");
+		fprintf(fp,"        }\n");
+		fprintf(fp,"    }\n");
+		fprintf(fp,"}\n");
+
+		fprintf(fp,"void draw_circle(int cx, int cy, int r, int color_in, int color_out) {\n");
+		fprintf(fp,"    if (r < 0) return;\n");
+		fprintf(fp,"    int x = 0;\n");
+		fprintf(fp,"    int y = r;\n");
+		fprintf(fp,"    int d = 3 - 2 * r;\n");
+		fprintf(fp,"    plot_circle_points(cx, cy, x, y, color_out);\n");
+		fprintf(fp,"    while (y >= x) {\n");
+		fprintf(fp,"        x++;\n");
+		fprintf(fp,"        if (d > 0) {\n");
+		fprintf(fp,"            y--;\n");
+		fprintf(fp,"            d = d + 4 * (x - y) + 10;\n");
+		fprintf(fp,"        } else {\n");
+		fprintf(fp,"            d = d + 4 * x + 6;\n");
+		fprintf(fp,"        }\n");
+		fprintf(fp,"        plot_circle_points(cx, cy, x, y, color_out);\n");
+		fprintf(fp,"    }\n");
+		fprintf(fp,"    if (color_in >= 0) {\n");
+		fprintf(fp,"        flood_fill(cx, cy, color_in);\n");
+		fprintf(fp,"    }\n");
+		fprintf(fp,"}\n");
+
 
 		fprintf(fp,"int main(int argc, char * argv[]) {\n");
 		fprintf(fp,"char s[1024];\n");
@@ -1702,8 +2037,6 @@ if (strcmp(chars,""))
 		fprintf(fp,"int data_ptr = 0;\n");
 
 		fprintf(fp,"float COLOR=0;\n");
-		fprintf(fp,"int p[512][512] = {0};\n");
-		fprintf(fp,"int bcolor = 0;\n");
 	#ifdef WIN32
 		fprintf(fp,"srand(time(NULL));\n");
 	#else

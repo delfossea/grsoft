@@ -21,6 +21,9 @@ Enables parser debugging mode (sets YYDEBUG=1).
 .B RUN
 Compiles the current program to C and executes it.
 .TP
+.B FOR \fIvar\fP = \fIstart\fP TO \fIend\fP [\fB STEP \fIstep\fP] : \fIinstructions\fP : .B NEXT
+Executes a loop. Supported in both immediate and compiled modes.
+.TP
 .B SAVE \fIfile\fP
 Saves the compiled C code lines to a file.
 .TP
@@ -36,8 +39,26 @@ Lists files in the current directory.
 .B PREFIX \fI[path]\fP
 Displays or changes the current working directory.
 .TP
+.B GR
+Enters low-resolution graphics mode using ANSI half-block characters.
+.TP
+.B COLOR = \fIc\fP
+Sets the current drawing color (0-15).
+.TP
 .B PLOT \fIx, y\fP
-Plots a point on the screen using ANSI escape sequences.
+Plots a pixel at coordinates (x, y) using half-block graphics.
+.TP
+.B HLIN \fIx1, x2 AT y\fP
+Draws a horizontal line from x1 to x2 at row y.
+.TP
+.B VLIN \fIy1, y2 AT x\fP
+Draws a vertical line from y1 to y2 at column x.
+.TP
+.B & FILL \fIx, y, c\fP
+Performs a flood fill starting at (x, y) with color c.
+.TP
+.B & CIRCLE \fIcx, cy, radius, color_in, color_out\fP
+Draws a circle centered at (cx, cy) with given radius, outline color, and optional interior fill color.
 .TP
 .B DATA \fR...\fP
 Stores data values for READ statements.

@@ -4,6 +4,10 @@
 <<EOF>> {
     yyterminate();
 }
+"MIXTE"|"mixte" { return MIXTE; }
+"SCRN"|"scrn" { return SCRN; }
+"CIRCLE"|"circle" { return CIRCLE; }
+"FILL"|"fill" { return FILL; }
 "DEBUG"|"debug" { return DEBUG; }
 "CLEAR"|"clear" { return CLEAR; }
 "DRAW"|"draw" { return DRAW; }
