@@ -1,0 +1,11 @@
+5 REM $Header: /root/src/bison/soleil.bas,v 1.1 2026/11/08 05:39:18 delfosse Exp $
+10 GR
+20 COLOR=3
+30 &CIRCLE 40,22,10,3,5
+35 COLOR=2
+40 FOR I=22 TO 48
+50 HLIN 0,79 AT I
+60 NEXT
+70 &FILL 40,2,4
+80 VTAB 25: HTAB   30: ?"COUCHER DE SOLEIL"
+RUN
