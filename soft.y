@@ -15,6 +15,8 @@ int yydebug=1;
 #define YYDEBUG 1
 #define YYSTYPE float
 #define PROMPT "]"
+#define XMAX 80
+#define YMAX 48
 int dos=0;
 int ll=0;
 char identifier[256];
@@ -151,7 +153,7 @@ void yy_push_buffer_state (YY_BUFFER_STATE b);
 void yy_pop_buffer_state (void);
 char *soft_readline(const char *prompt);
 void soft_add_history(const char *line);
-int p[512][512];
+int p[YMAX][XMAX];
 
 
 float eval_cond(float v1, const char* op, float v2) {
@@ -300,6 +302,35 @@ void draw_circle(int cx, int cy, int r, int color_in, int color_out) {
     }
 }
 
+void redraw_screen() {
+    printf("%c[2J", 27);
+    for (int y = 0; y < 48; y++) {
+        for (int x = 0; x < 80; x++) {
+            int col = p[y][x];
+            if (col != 0) {
+                int _x = x;
+                int _y = y;
+                int _col = col;
+                if (_y % 2) {
+                    int bcolor = p[_y+1][_x];
+#ifdef WIN32
+                    printf("%c[4%dm%c[3%dm%c[%d;%dH%c", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 223);
+#else
+                    printf("%c[4%dm%c[3%dm%c[%d;%dH\u2580", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);
+#endif
+                } else {
+                    int bcolor = p[_y-1][_x];
+#ifdef WIN32
+                    printf("%c[4%dm%c[3%dm%c[%d;%dH%c", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 220);
+#else
+                    printf("%c[4%dm%c[3%dm%c[%d;%dH\u2584", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);
+#endif
+                }
+            }
+        }
+    }
+}
+
 
 
 
@@ -358,6 +389,8 @@ int im_loop_sp = 0;
 %token STR
 %token NOTRACE
 %token SAVE
+%token BSAVE
+%token BLOAD
 %token OPEN
 %token CLOSE
 %token WRITE
@@ -1127,6 +1160,43 @@ if (strcmp(chars,""))
 	}
 	 }
 	 }
+	 | BSAVE filename {
+             int nw=0;
+	     if (im) {
+	         FILE *fp = fopen(identifier, "wb");
+	         if (fp) {
+		     for(int i=0;i<YMAX;i++)
+	                 nw+=fwrite(p[i], 1, XMAX, fp);
+		     fprintf(stderr,"write %d bytes\n",nw);
+	             fclose(fp);
+	         } else {
+	             fprintf(stderr, "I/O ERROR\n");
+	         }
+	     } else {
+	         char buf[256];
+	         sprintf(buf, "{FILE *fp = fopen(\"%s\", \"wb\"); if(fp){ fwrite(p, YMAX, XMAX, fp); fclose(fp); }}", a);
+	         strcat(lines[l], buf);
+	     }
+	 }
+	 | BLOAD filename {
+	     if (im) {
+		 int nr=0;
+	         FILE *fp = fopen(identifier, "rb");
+	         if (fp) {
+		     for(int i=0;i<YMAX;i++) {
+	                 nr+=fread(&p[i], 1, XMAX, fp);
+			}
+	             fclose(fp);
+	             redraw_screen();
+	         } else {
+	             fprintf(stderr, "I/O ERROR\n");
+	         }
+	     } else {
+	         char buf[256];
+	         sprintf(buf, "{FILE *fp = fopen(\"%s\", \"rb\"); if(fp){ fread(p, YMAX, XMAX, fp); fclose(fp); redraw_screen(); }}", a);
+	         strcat(lines[l], buf);
+	     }
+	 }
 	 | OPEN {
 		strcat(lines[l],"FILE * fq;");
 	} filename {
@@ -1655,7 +1725,7 @@ ext_inst: GR
 	(float)drand48()
 	#endif
 	; }
-	 | INT { if (!im) strcat(lines[l],"roundf("); } PO expr PF { if (im) $$=(int)$4; else strcat(lines[l],")");  }
+	 | INT { if (!im) strcat(lines[l],"(int)roundf("); } PO expr PF { if (im) $$=(int)$4; else strcat(lines[l],")");  }
 	 | PEEK PO { if (!im) strcat(lines[l],"peek_func("); } expr PF { if (im) { int addr = (int)$4; if (addr == 49152) {
 	#ifdef WIN32
 	    if (_kbhit()) { int c = _getch(); mem[49152] = (char)(c | 0x80); }
@@ -1686,7 +1756,7 @@ ext_inst: GR
 		yyparse();
 	}
 
-	char rcsrev[]="$Revision: 1.72 $";
+	char rcsrev[]="$Revision: 1.76 $";
 	struct var *r2;
 
 	int main(int argc,char * argv[]) {
@@ -1847,6 +1917,8 @@ ext_inst: GR
 		fprintf(fp,"#else\n");
 		fprintf(fp,"#include<conio.h>\n");
 		fprintf(fp,"#endif\n");
+		fprintf(fp,"#define XMAX 80\n");
+		fprintf(fp,"#define YMAX 48\n");
 		fprintf(fp,"unsigned char mem[65535];\n");
 
 		fprintf(fp,"int peek_func(int addr) {\n");
@@ -1928,7 +2000,7 @@ ext_inst: GR
 		fprintf(fp,"}\n");
 
 		fprintf(fp,"jmp_buf stack[100]; int sp=0;\n");
-		fprintf(fp,"int p[512][512] = {0};\n");
+		fprintf(fp,"int p[YMAX][XMAX] = {0};\n");
 		fprintf(fp,"int bcolor = 0;\n");
 
 		fprintf(fp,"void flood_fill(int start_x, int start_y, int new_col) {\n");
@@ -2021,6 +2093,35 @@ ext_inst: GR
 		fprintf(fp,"    }\n");
 		fprintf(fp,"    if (color_in >= 0) {\n");
 		fprintf(fp,"        flood_fill(cx, cy, color_in);\n");
+		fprintf(fp,"    }\n");
+		fprintf(fp,"}\n");
+
+		fprintf(fp,"void redraw_screen() {\n");
+		fprintf(fp,"    printf(\"%%c[2J\", 27);\n");
+		fprintf(fp,"    for (int y = 0; y < 48; y++) {\n");
+		fprintf(fp,"        for (int x = 0; x < 80; x++) {\n");
+		fprintf(fp,"            int col = p[y][x];\n");
+		fprintf(fp,"            if (col != 0) {\n");
+		fprintf(fp,"                int _x = x;\n");
+		fprintf(fp,"                int _y = y;\n");
+		fprintf(fp,"                int _col = col;\n");
+		fprintf(fp,"                if (_y %% 2) {\n");
+		fprintf(fp,"                    int bcolor = p[_y+1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"                    printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 223);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"                    printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2580\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"                } else {\n");
+		fprintf(fp,"                    int bcolor = p[_y-1][_x];\n");
+		fprintf(fp,"#ifdef WIN32\n");
+		fprintf(fp,"                    printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH%%c\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x, 220);\n");
+		fprintf(fp,"#else\n");
+		fprintf(fp,"                    printf(\"%%c[4%%dm%%c[3%%dm%%c[%%d;%%dH\\u2584\", 27, bcolor, 27, _col, 27, (_y+1)/2, _x);\n");
+		fprintf(fp,"#endif\n");
+		fprintf(fp,"                }\n");
+		fprintf(fp,"            }\n");
+		fprintf(fp,"        }\n");
 		fprintf(fp,"    }\n");
 		fprintf(fp,"}\n");
 
