@@ -34,7 +34,7 @@
  340  PRINT  CHR$ (7)
  350  PRINT "  SOLVED in ";M;" moves!"
  360  END 
- 500  REM  *** DISPCCLAY ***
+ 500  REM  *** DISPLAY ***
  510  HOME 
  520  PRINT "  TOWER OF HANOI -- Moves: ";M
  530  PRINT :
